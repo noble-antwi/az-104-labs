@@ -23,6 +23,8 @@ RED, RED_D = "#FF6B5E", "#3A1620"
 AMBER, AMBER_D = "#FFC04D", "#3A2C10"
 VIOLET, VIOLET_D = "#A78BFA", "#1E1640"
 WHITE = "#F4FAFD"
+# Tier colours are identity only; green, red and amber are kept for outcomes.
+T_WEB, T_APP, T_DB = "#2DD4E8", "#60A5FA", "#F0ABFC"
 FONT = "Segoe UI, -apple-system, Helvetica, Arial, sans-serif"
 MONO = "Cascadia Mono, Consolas, Menlo, monospace"
 
@@ -112,7 +114,7 @@ TOPS = [
     (P2, RED, "2  Home straight to app-01 (10.70.2.4): a private address, no route in"),
     (P3, GREEN, "3  web-01 to app-01 on 8080: allowed"),
     (P4, RED, "4  web-01 straight to the database on 5432: blocked"),
-    (P5, GREEN, "5  app-01 to the database on 5432: allowed"),
+    (P5, GREEN, "5  app-01 (reached by SSH jump through web-01) to the database on 5432: allowed"),
     (P6, RED, "6  app-01 to app-02, same subnet, same NSG: blocked"),
     (P7, GREEN, "7  Control: web-01 to app-02 on 8080 works, so app-02 is healthy"),
     (P8, AMBER, "8  Delete nsg-db's deny rule: web reaches the database again"),
@@ -131,15 +133,15 @@ add(f'<text class="t" x="{HX + 16}" y="{HY + 72}" font-size="11.5" style="fill:{
 
 # VNet
 VX, VY, VW, VH = 236, 162, 940, 540
-add(f'<rect x="{VX}" y="{VY}" width="{VW}" height="{VH}" rx="16" fill="none" stroke="{CYAN}" stroke-width="1.6" stroke-dasharray="6 6"/>')
+add(f'<rect x="{VX}" y="{VY}" width="{VW}" height="{VH}" rx="16" fill="none" stroke="#5B7BA6" stroke-width="1.6" stroke-dasharray="6 6"/>')
 add(f'<text class="t" x="{VX + 18}" y="{VY + 24}" font-size="14" font-weight="800" style="fill:{WHITE}">vnet-lab-3tier &#183; 10.70.0.0/16</text>')
 add(f'<text class="t" x="{VX + 270}" y="{VY + 24}" font-size="11.5" style="fill:{SLATE_L}">private subnets: no internet out without a public IP</text>')
 
 # subnets, each with its NSG rule list (top) and VMs (below)
 COLS = {
-    "web": (256, GREEN, "snet-web &#183; 10.70.1.0/24", "nsg-web"),
-    "app": (562, AMBER, "snet-app &#183; 10.70.2.0/24", "nsg-app"),
-    "db": (868, RED, "snet-db &#183; 10.70.3.0/24", "nsg-db"),
+    "web": (256, T_WEB, "snet-web &#183; 10.70.1.0/24", "nsg-web"),
+    "app": (562, T_APP, "snet-app &#183; 10.70.2.0/24", "nsg-app"),
+    "db": (868, T_DB, "snet-db &#183; 10.70.3.0/24", "nsg-db"),
 }
 CW, CY, CH = 290, 196, 490
 RULES = {
@@ -187,10 +189,10 @@ def hit(span, col, idx, hue):
 # VMs
 VMW, VMH = 230, 76
 VMS = {
-    "web01": (COLS["web"][0] + 30, 380, "vm-web-01", "10.70.1.4 &#183; :80 &#183; public IP", GREEN),
-    "app01": (COLS["app"][0] + 30, 380, "vm-app-01", "10.70.2.4 &#183; :8080", AMBER),
-    "app02": (COLS["app"][0] + 30, 560, "vm-app-02", "10.70.2.5 &#183; :8080", AMBER),
-    "db01": (COLS["db"][0] + 30, 380, "vm-db-01", "10.70.3.4 &#183; :5432", RED),
+    "web01": (COLS["web"][0] + 30, 380, "vm-web-01", "10.70.1.4 &#183; :80 &#183; public IP", T_WEB),
+    "app01": (COLS["app"][0] + 30, 380, "vm-app-01", "10.70.2.4 &#183; :8080", T_APP),
+    "app02": (COLS["app"][0] + 30, 560, "vm-app-02", "10.70.2.5 &#183; :8080", T_APP),
+    "db01": (COLS["db"][0] + 30, 380, "vm-db-01", "10.70.3.4 &#183; :5432", T_DB),
 }
 for key, (x, y, name, sub, hue) in VMS.items():
     add(f'<rect x="{x}" y="{y}" width="{VMW}" height="{VMH}" rx="12" fill="{NAVY}" stroke="{hue}" stroke-width="1.3"/>')
@@ -235,8 +237,8 @@ home = (HX + HW / 2, HY + HH / 2)
 LOW = 500  # lane under the top row, used for web to db
 
 # 1 internet to web :80
-path(P1, f"M{home[0]} {home[1]} L{wx - VMW / 2} {wy}", GREEN)
-request(P1, home, (wx - VMW / 2 - PILL_W / 2 + 6, wy), "HTTP :80")
+path(P1, f"M{HX + HW} {wy} L{wx - VMW / 2} {wy}", GREEN)
+request(P1, (HX + HW - PILL_W / 2 + 20, wy + 34), (wx - VMW / 2 - PILL_W / 2 + 6, wy + 34), "HTTP :80")
 hit(P1, "web", 1, GREEN)
 result(P1, VMS["web01"][0] - 15, 470, True, "hello from vm-web-01")
 
@@ -290,7 +292,7 @@ CAPS = [
     (P3, GREEN, "nsg-app 100:", "8080 from snet-web. Rules are read from the lowest number up; the first match wins."),
     (P4, RED, "nsg-db 4000:", "no allow rule matched web, so the custom deny caught it before the default allow at 65000."),
     (P5, GREEN, "nsg-db 100:", "5432 from snet-app. Matched first, so 4000 is never reached."),
-    (P6, RED, "nsg-app 4000:", "a subnet NSG is enforced on every NIC in the subnet, so neighbours are filtered too."),
+    (P6, RED, "nsg-app 4000:", "a subnet NSG is enforced on every NIC, so neighbours are filtered too. IP flow verify named this rule."),
     (P7, GREEN, "Control test:", "same VM, same port, different source. The block in step 6 came from the NSG alone."),
     (P8, AMBER, "AllowVnetInBound:", "with 4000 gone, the default 65000 lets any VNet address in. One deleted rule, flat network."),
 ]
