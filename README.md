@@ -5,11 +5,11 @@ portal to understand what the service actually does, then again as Bicep to make
 it repeatable. Each one documents the architecture, the steps, and what came out
 of it.
 
-[![Lab 06: one file share, three ways in](06-azure-files-share/diagrams/files-access.svg)](06-azure-files-share/)
+[![Lab 07: three tiers, three guards](07-three-tier-vnet/diagrams/three-tier-flow.svg)](07-three-tier-vnet/)
 
-*Latest: [lab 06, Azure Files](06-azure-files-share/). Port 445 blocked from
-home, snapshots and restore, Entra data roles instead of the storage key, and
-what breaks the moment keys are switched off.*
+*Latest: [lab 07, three-tier VNet](07-three-tier-vnet/). Three subnets, an NSG
+on each, eight test requests, and the answer to a classic exam trap: a subnet
+NSG does filter traffic between two VMs in the same subnet.*
 
 ## How each lab is structured
 
@@ -75,7 +75,7 @@ for; the list grows as labs are built and larger projects follow.
 6. [Azure Files share](06-azure-files-share/) · **done** (torn down)
 
 ### Composition
-7. Three-tier virtual network
+7. [Three-tier virtual network](07-three-tier-vnet/) · **done** (torn down)
 8. Hub-and-spoke with Bastion
 9. Load balancer failover
 10. Monitoring and alerting
