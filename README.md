@@ -5,11 +5,12 @@ portal to understand what the service actually does, then again as Bicep to make
 it repeatable. Each one documents the architecture, the steps, and what came out
 of it.
 
-[![Lab 07: three tiers, three guards](07-three-tier-vnet/diagrams/three-tier-flow.svg)](07-three-tier-vnet/)
+[![Lab 08: one hub, two spokes](08-hub-spoke-bastion/diagrams/hub-spoke-flow.svg)](08-hub-spoke-bastion/)
 
-*Latest: [lab 07, three-tier VNet](07-three-tier-vnet/). Three subnets, an NSG
-on each, eight test requests, and the answer to a classic exam trap: a subnet
-NSG does filter traffic between two VMs in the same subnet.*
+*Latest: [lab 08, hub and spoke with Bastion](08-hub-spoke-bastion/). Two
+spokes peered to a hub, Bastion SSH to VMs with no public IP, and proof from
+the route table that peering is not transitive: the hub connects each spoke
+to itself, not to each other.*
 
 ## How each lab is structured
 
@@ -76,7 +77,7 @@ for; the list grows as labs are built and larger projects follow.
 
 ### Composition
 7. [Three-tier virtual network](07-three-tier-vnet/) · **done** (torn down)
-8. Hub-and-spoke with Bastion
+8. [Hub-and-spoke with Bastion](08-hub-spoke-bastion/) · **done** (torn down)
 9. Load balancer failover
 10. Monitoring and alerting
 11. Backup and restore
