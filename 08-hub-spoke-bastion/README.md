@@ -2,10 +2,39 @@
 
 ![Bastion in the hub reaches both spokes, branch cannot reach treasury, then a direct peering fixes it](diagrams/hub-spoke-flow.svg)
 
-*Figure 8.1: The five tests in order, each captioned at the top as it happens. Built by
+*Figure 8.1: The tests in six steps, 8 seconds each, captioned at the top as they happen; the tracker along the bottom shows which step is playing. The animation cannot be paused on GitHub: use the stills below or the videos, which can. Built by
 [`scripts/diagrams/lab08_hub_spoke.py`](../scripts/diagrams/lab08_hub_spoke.py);
-video versions: [landscape](diagrams/hub-spoke-flow.mp4) ·
+video versions with pause and scrub: [landscape](diagrams/hub-spoke-flow.mp4) ·
 [vertical](diagrams/hub-spoke-flow-vertical.mp4).*
+
+<details>
+<summary><b>Read it step by step (stills of Figure 8.1)</b></summary>
+
+![Step 1](diagrams/steps/step-1.png)
+
+*Figure 8.1, step 1: browser to Bastion over HTTPS, then SSH to vm-branch-01 over the hub peering.*
+
+![Step 2](diagrams/steps/step-2.png)
+
+*Figure 8.1, step 2: the same Bastion reaches vm-treasury-01.*
+
+![Step 3](diagrams/steps/step-3.png)
+
+*Figure 8.1, step 3: branch to treasury is dropped. The deciding route is 10.0.0.0/8, next hop None.*
+
+![Step 4](diagrams/steps/step-4.png)
+
+*Figure 8.1, step 4: control test. Treasury answers itself, so step 3 was routing.*
+
+![Step 5](diagrams/steps/step-5.png)
+
+*Figure 8.1, step 5: a direct peering between the spokes adds a 10.82.0.0/16 route.*
+
+![Step 6](diagrams/steps/step-6.png)
+
+*Figure 8.1, step 6: branch reaches treasury across the direct peering, exit code 0.*
+
+</details>
 
 > **Intent:** Wire a hub-and-spoke with peering and Bastion, and learn what peering does and does not transit.
 

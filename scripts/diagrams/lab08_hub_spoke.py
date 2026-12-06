@@ -28,8 +28,8 @@ T_HUB, T_BR, T_TR = "#2DD4E8", "#60A5FA", "#F0ABFC"
 FONT = "Segoe UI, -apple-system, Helvetica, Arial, sans-serif"
 MONO = "Cascadia Mono, Consolas, Menlo, monospace"
 
-W, H = 1200, 860
-CYCLE = 30
+W, H = 1200, 910
+CYCLE = 48  # 8 seconds a step: long enough to read every caption
 N = 6
 PH = [(round(i * 0.164, 3), round((i + 1) * 0.164, 3)) for i in range(N)]
 PH[-1] = (PH[-1][0], 0.985)
@@ -279,6 +279,27 @@ path(P6, f"M{bx} {VMY + VMH} L{bx} {FIX_Y} L{tx} {FIX_Y} L{tx} {VMY + VMH}", GRE
 request(P6, (bx, FIX_Y), (tx, FIX_Y), "10.82.1.4:8080")
 hit(P6, 2, GREEN)
 result(P6, 826, VMY + VMH + 8, True, "exit 0: hello from vm-treasury-01", w=320)
+
+# step tracker: the current step lights up, finished steps get a tick, and a
+# bar fills across the whole loop, so a viewer always knows where they are
+STEPS = ["Bastion → branch", "Bastion → treasury", "branch → treasury", "Control test", "The fix", "Retry"]
+HUES = [GREEN, GREEN, RED, GREEN, AMBER, GREEN]
+TL_Y, TL_H, TL_GAP = 712, 34, 8
+seg_w = (W - 48 - TL_GAP * (N - 1)) / N
+for i, (span, label, hue) in enumerate(zip(PH, STEPS, HUES)):
+    x = 24 + i * (seg_w + TL_GAP)
+    add(f'<rect x="{x}" y="{TL_Y}" width="{seg_w}" height="{TL_H}" rx="9" fill="{PANEL}" stroke="{EDGE}"/>')
+    add(f'<text class="t" x="{x + 14}" y="{TL_Y + 22}" font-size="12" style="fill:{SLATE_L}"><tspan font-weight="800">{i + 1}</tspan>  {label}</text>')
+    # current step
+    add(f'<g class="{win(span)}"><rect x="{x}" y="{TL_Y}" width="{seg_w}" height="{TL_H}" rx="9" fill="{NAVY}" stroke="{hue}" stroke-width="1.8"/>'
+        f'<text class="t" x="{x + 14}" y="{TL_Y + 22}" font-size="12" font-weight="700" style="fill:{hue}"><tspan font-weight="800">{i + 1}</tspan>  {label}</text></g>')
+    # finished step: a tick (a cross for the blocked test), until the loop restarts
+    if i < N - 1:
+        add(f'<g class="{win((span[1], 0.985))}"><text class="t" x="{x + seg_w - 22}" y="{TL_Y + 22}" font-size="13" font-weight="800" style="fill:{hue}">{"✕" if hue == RED else "✓"}</text></g>')
+css.append(f"@keyframes prog{{0%{{transform:scaleX(0)}}98.5%{{transform:scaleX(1)}}100%{{transform:scaleX(1)}}}}"
+           f".prog{{animation:prog {CYCLE}s linear infinite;transform-origin:24px 0px}}")
+add(f'<rect x="24" y="{TL_Y + TL_H + 6}" width="{W - 48}" height="3" rx="1.5" fill="{EDGE}"/>')
+add(f'<rect class="anim prog" x="24" y="{TL_Y + TL_H + 6}" width="{W - 48}" height="3" rx="1.5" fill="{CYAN}" opacity="0.8"/>')
 
 # bottom caption bar: fuller explanation per phase
 CAPS = [
