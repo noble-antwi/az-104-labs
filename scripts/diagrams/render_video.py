@@ -3,7 +3,7 @@
 # Frames are taken by pausing every CSS animation at an exact time, so the
 # video is frame-perfect rather than a screen recording.
 #
-# Usage: python render_video.py <in.svg> <out-basename> <cycle_seconds> [cycles]
+# Usage: python render_video.py <in.svg> <out-basename> <cycle_seconds> [cycles] [background]
 #   e.g. python render_video.py 02-storage-tiers/diagrams/tier-flow.svg \
 #        02-storage-tiers/diagrams/tier-flow 18 2
 # Needs: playwright (uses the installed Microsoft Edge) and imageio-ffmpeg.
@@ -16,11 +16,13 @@ import imageio_ffmpeg
 from playwright.sync_api import sync_playwright
 
 FPS = 30
-BG = "#060D1F"
+BG = "#060D1F"  # default; a light diagram passes its own background
 
 src, base = Path(sys.argv[1]), sys.argv[2]
 cycle = float(sys.argv[3])
 cycles = int(sys.argv[4]) if len(sys.argv) > 4 else 2
+if len(sys.argv) > 5:
+    BG = sys.argv[5]
 
 svg = src.read_text(encoding="utf-8")
 w, h = (int(v) for v in re.search(r'viewBox="0 0 (\d+) (\d+)"', svg).groups())
