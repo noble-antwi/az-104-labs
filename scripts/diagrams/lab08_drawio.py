@@ -1,83 +1,78 @@
-"""Builds 08-hub-spoke-bastion/diagrams/architecture-plan.drawio: the lab 08 plan.
-Hub VNet with Bastion, two spokes with one VM each, peering hub to spoke,
-and the open question: spoke to spoke through the hub.
-
-Usage: python lab08_drawio.py <output.drawio> [built]
-  built: the as-built version with the test results.
+"""Lab 08 architecture (hub and spoke with Bastion), in the shared reference style.
+Usage: python lab08_drawio.py <output.drawio> [plan]
+  plan: the version drawn before building, with the test plan instead of results.
 """
-from html import escape as e
 import sys
+from archstyle import Arch, AZURE, BAD, WARN, PROBE, NAVY, MUTE, OK
 
-OUT = sys.argv[1]
-BUILT = len(sys.argv) > 2 and sys.argv[2] == "built"
-cells = []
-F = "fontFamily=Segoe UI;"
+PLAN = len(sys.argv) > 2 and sys.argv[2] == "plan"
 
+a = Arch("Biira Bank · Hub-and-spoke network with Azure Bastion",
+         "One hub with Bastion, two spokes peered to it, and no public IP on any VM",
+         lab="AZ-104 · 08", date="5 Dec 2026", status="Plan" if PLAN else "As built")
 
-def box(id, x, y, w, h, val, style):
-    cells.append(f'<mxCell id="{id}" value="{e(val)}" style="{style}" vertex="1" parent="1"><mxGeometry x="{x}" y="{y}" width="{w}" height="{h}" as="geometry" /></mxCell>')
+a.scope("out", 30, 120, 190, 770, "Outside Azure", "outside")
+a.tile("you", 125, 215, "general/Globe.svg", "You (browser)", "Azure portal<br>HTTPS 443<br>SSH runs inside the<br>browser via Bastion", tw=170)
 
+a.scope("sub", 240, 120, 970, 770, "Azure subscription", "sub")
+a.scope("rg", 260, 160, 930, 710, "rg-lab-hubspoke · East US", "rg")
 
-def icon(id, x, y, s, img):
-    box(id, x, y, s, s, "", f"image;aspect=fixed;labelBackgroundColor=none;html=1;points=[];image=img/lib/azure2/{img};")
+a.scope("hub", 420, 205, 610, 255, "vnet-hub · 10.80.0.0/16", "vnet")
+a.scope("bsn", 440, 250, 330, 190, "AzureBastionSubnet · 10.80.1.0/26", "snet")
+a.tile("bas", 605, 300, "networking/Bastions.svg", "bas-hub", "Basic SKU" + ("" if PLAN else " · zones 1, 2, 3") + "<br>+ the only public IP<br>fixed subnet name, /26 or larger", tw=300)
+a.scope("shr", 790, 250, 220, 190, "snet-shared · 10.80.0.0/24", "snet")
+a.text("shr-t", 805, 300, 190, 120, "empty: where shared services such as a firewall or DNS would live", size=11, color=MUTE)
 
+a.scope("sb", 285, 560, 400, 230, "vnet-spoke-branch · 10.81.0.0/16", "vnet")
+a.tile("vmb", 485, 625, "compute/Virtual_Machine.svg", "vm-branch-01 · 10.81.1.4", "snet-workload 10.81.1.0/24<br>B2ats_v2 · Ubuntu · no public IP<br>listens on 8080", tw=260)
+a.scope("st", 765, 560, 400, 230, "vnet-spoke-treasury · 10.82.0.0/16", "vnet")
+a.tile("vmt", 965, 625, "compute/Virtual_Machine.svg", "vm-treasury-01 · 10.82.1.4", "snet-workload 10.82.1.0/24<br>B2ats_v2 · Ubuntu · no public IP<br>listens on 8080", tw=260)
 
-def edge(id, src, tgt, label, color, extra="", pts=None, dashed=False, bg="#060D1F", arrows="endArrow=block;startArrow=block;"):
-    p = "" if not pts else "<Array as=\"points\">" + "".join(f'<mxPoint x="{a}" y="{b}" />' for a, b in pts) + "</Array>"
-    cells.append(f'<mxCell id="{id}" value="{e(label)}" style="{arrows}endFill=1;startFill=1;html=1;fontSize=12;strokeColor={color};strokeWidth=2.2;fontColor={color};labelBackgroundColor={bg};{F}{"dashed=1;" if dashed else ""}{extra}" edge="1" parent="1" source="{src}" target="{tgt}"><mxGeometry relative="1" as="geometry">{p}</mxGeometry></mxCell>')
-
-
-CONT = lambda c: f"rounded=1;arcSize=2;whiteSpace=wrap;html=1;dashed=1;fillColor=none;strokeColor={c};strokeWidth=2;verticalAlign=top;align=left;spacingLeft=52;spacingTop=12;fontSize=14;fontStyle=1;fontColor={c};{F}"
-VNET = lambda c: f"rounded=1;arcSize=3;whiteSpace=wrap;html=1;fillColor=#0A1730;strokeColor={c};strokeWidth=1.8;verticalAlign=top;align=left;spacingLeft=48;spacingTop=10;fontSize=14;fontStyle=1;fontColor={c};{F}"
-CARD = lambda c: f"rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#08152F;strokeColor={c};strokeWidth=1.3;verticalAlign=top;align=left;spacingLeft=44;spacingTop=8;fontSize=12.5;fontColor=#E6EEF8;{F}"
-NOTE = "rounded=1;arcSize=5;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#3A4B66;dashed=1;fontSize=12;fontColor=#E6EEF8;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;" + F
-G = '<font color="#8FA3C0">'; E_ = '</font>'
-HUB, BR, TR, PEER = "#2DD4E8", "#60A5FA", "#F0ABFC", "#A78BFA"
-
-TITLE = ("Lab 08 · Hub and spoke with Bastion (as built)", "Built 28 Nov to 5 Dec 2026, torn down 5 Dec. Peering is not transitive: the hub connects each spoke to itself, not to each other.") if BUILT else ("Lab 08 · Hub and spoke with Bastion (the plan)", "One hub, two spokes, peering hub to each spoke. Bicep: VNets and VMs. Portal: peering and Bastion.")
-box("title", 30, 20, 1360, 60, f'<font style="font-size:24px" color="#FFFFFF"><b>{TITLE[0]}</b></font><br><font color="#8FA3C0">{TITLE[1]}</font>', f"text;html=1;align=left;verticalAlign=top;fontSize=14;{F}")
-
-box("you", 30, 140, 220, 160, f'<b>You (browser)</b><br>{G}portal over HTTPS 443{E_}<br><br>{G}no VM has a public IP; SSH runs inside the browser through Bastion{E_}', "rounded=1;arcSize=6;whiteSpace=wrap;html=1;fillColor=#0A1730;strokeColor=#8FA3C0;fontSize=12.5;fontColor=#E6EEF8;align=left;verticalAlign=top;spacingLeft=12;spacingTop=10;" + F)
-
-box("rg", 280, 110, 1110, 720, "rg-lab-hubspoke · East US", CONT("#5B7BA6"))
-icon("rg-icon", 294, 120, 28, "general/Resource_Groups.svg")
-
-# hub
-box("hub", 560, 160, 560, 230, "vnet-hub · 10.80.0.0/16", VNET(HUB))
-icon("hub-i", 572, 168, 28, "networking/Virtual_Networks.svg")
-box("bas", 585, 210, 300, 150, f'<b>AzureBastionSubnet</b> · 10.80.1.0/26<br>{G}name is fixed; /26 or larger{E_}<br><br><b>bas-hub</b> · Basic SKU{" · zones 1, 2, 3" if BUILT else ""}<br>{G}+ its own public IP (the only one){E_}<br>{G}{"zone-redundant IP: no zone was refused" if BUILT else "about $0.19 an hour: build last, delete first"}{E_}', CARD(HUB))
-icon("bas-i", 591, 216, 30, "networking/Bastions.svg")
-box("shared", 905, 210, 195, 150, f'<b>snet-shared</b><br>10.80.0.0/24<br><br>{G}empty: where shared services (firewall, DNS) would live{E_}', CARD("#3A4B66"))
-
-# spokes
-box("sb", 320, 520, 440, 230, "vnet-spoke-branch · 10.81.0.0/16", VNET(BR))
-icon("sb-i", 332, 528, 28, "networking/Virtual_Networks.svg")
-box("vmb", 345, 575, 390, 150, f'<b>vm-branch-01</b> · 10.81.1.4<br>{G}snet-workload 10.81.1.0/24{E_}<br>{G}B2ats_v2 · Ubuntu · no public IP{E_}<br>{G}listens on 8080{E_}', CARD(BR))
-icon("vmb-i", 351, 581, 30, "compute/Virtual_Machine.svg")
-
-box("st", 920, 520, 440, 230, "vnet-spoke-treasury · 10.82.0.0/16", VNET(TR))
-icon("st-i", 932, 528, 28, "networking/Virtual_Networks.svg")
-box("vmt", 945, 575, 390, 150, f'<b>vm-treasury-01</b> · 10.82.1.4<br>{G}snet-workload 10.82.1.0/24{E_}<br>{G}B2ats_v2 · Ubuntu · no public IP{E_}<br>{G}listens on 8080{E_}', CARD(TR))
-icon("vmt-i", 951, 581, 30, "compute/Virtual_Machine.svg")
-
-# notes
-box("note", 30, 340, 220, 300, f'<b>Built where</b><br>{G}Bicep (familiar): RG, 3 VNets, 2 VMs (main.bicep, network.bicep){E_}<br><br>{G}portal (new): {"6 peering links (3 pairs, one is the fix)" if BUILT else "4 peering links (2 pairs)"}, AzureBastionSubnet, Bastion{E_}<br><br>{G}{"rebuilt in Bicep: connectivity.bicep, checked with what-if" if BUILT else ""}{E_}<br><br>{G}ranges must not overlap: peering refuses overlapping VNets{E_}', NOTE)
-if BUILT:
-    box("q", 30, 660, 220, 140, f'<b><font color="#4ADE80">Results</font></b><br>{G}Bastion → branch, treasury: SSH ✓{E_}<br><b><font color="#F87171">branch → treasury: exit 28</font></b><br>{G}no 10.82 route, next hop None{E_}<br><b><font color="#4ADE80">after direct peering: exit 0</font></b>', "rounded=1;arcSize=5;whiteSpace=wrap;html=1;fillColor=#0A1730;strokeColor=#4ADE80;fontSize=12;fontColor=#E6EEF8;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;" + F)
+a.edge("e-you", "you", "bas", "traffic", "exitX=1;exitY=0.5;entryX=0;entryY=0.5;", pts=[(300, 241), (300, 326)], label="HTTPS 443")
+a.edge("p-b", "hub", "sb", "control", "exitX=0.2;exitY=1;entryX=0.6;entryY=0;", label="peering")
+a.edge("p-t", "hub", "st", "control", "exitX=0.8;exitY=1;entryX=0.4;entryY=0;", label="peering")
+if PLAN:
+    a.edge("q", "vmb", "vmt", "flow", "exitX=1;exitY=0.5;entryX=0;entryY=0.5;", label="spoke to spoke: ?")
 else:
-    box("q", 30, 660, 220, 140, f'<b><font color="#FFC04D">The test</font></b><br>{G}Bastion in the hub reaches both spoke VMs over peering?{E_}<br><br><b>branch → treasury :8080</b><br>{G}through the hub: does it pass?{E_}', "rounded=1;arcSize=5;whiteSpace=wrap;html=1;fillColor=#3A2C10;strokeColor=#FFC04D;fontSize=12;fontColor=#E6EEF8;align=left;verticalAlign=top;spacingLeft=12;spacingTop=8;" + F)
+    a.edge("q", "vmb", "vmt", "deny", "exitX=1;exitY=0.35;entryX=0;entryY=0.35;", label="via the hub: exit 28")
+    a.edge("fix", "sb", "st", "ok", "exitX=0.5;exitY=1;entryX=0.5;entryY=1;", pts=[(485, 830), (965, 830)], label="the fix: direct peering, exit 0")
+    a.num("n1", 760, 290, 1, AZURE)
+    a.num("n2", 575, 520, 2, PROBE)
+    a.num("n3", 725, 600, 3, BAD)
+    a.num("n4", 520, 815, 4, OK)
 
-# flows
-edge("e-you", "you", "bas", "HTTPS 443", "#8FA3C0", "exitX=1;exitY=0.5;entryX=0;entryY=0.3;edgeStyle=orthogonalEdgeStyle;", arrows="endArrow=block;startArrow=none;")
-edge("p-b", "hub", "sb", "peering", PEER, "exitX=0.25;exitY=1;entryX=0.6;entryY=0;")
-edge("p-t", "hub", "st", "peering", PEER, "exitX=0.75;exitY=1;entryX=0.4;entryY=0;")
-if BUILT:
-    edge("q-bt", "vmb", "vmt", "via the hub: no route (exit 28)", "#F87171", "exitX=1;exitY=0.35;entryX=0;entryY=0.35;", dashed=True, arrows="endArrow=block;startArrow=none;")
-    edge("fix", "sb", "st", "the fix: direct peering (exit 0)", "#4ADE80", "exitX=0.5;exitY=1;entryX=0.5;entryY=1;edgeStyle=orthogonalEdgeStyle;", pts=[(540, 790), (1140, 790)])
+FLOW = [
+    (1, AZURE, "<b>Bastion</b> is the only public IP. The portal opens SSH to private VMs over HTTPS 443."),
+    (2, PROBE, "Peering hub ↔ spoke lets Bastion in the hub reach both spoke VMs."),
+    (3, BAD, "<b>Peering is not transitive.</b> branch → treasury through the hub: no 10.82 route, next hop None."),
+    (4, OK, "A <b>direct spoke-to-spoke peering</b> fixed it. A real hub would use a firewall plus route tables instead."),
+]
+PLAN_FLOW = [
+    (1, AZURE, "<b>Bastion</b> in the hub is the only public IP; the portal opens SSH over HTTPS 443."),
+    (2, PROBE, "Each spoke is peered to the hub, in both directions."),
+    (3, NAVY, "No VM has a public IP. Address ranges do not overlap."),
+]
+a.flow_panel(PLAN_FLOW if PLAN else FLOW, title="The design" if PLAN else "How it works")
+a.kv_panel([
+    ("Hub", "10.80.0.0/16 · Bastion subnet /26"),
+    ("Spokes", "10.81.0.0/16 · 10.82.0.0/16"),
+    ("Peering", "hub ↔ each spoke" + ("" if PLAN else "; then branch ↔ treasury")),
+    ("Bastion", "Basic SKU · build last, delete first"),
+    ("Built with", "Bicep VNets and VMs; portal peering and Bastion" + ("" if PLAN else "; rebuilt in Bicep")),
+])
+if PLAN:
+    a.plan_panel([
+        "Bastion in the hub: SSH to both spoke VMs?",
+        "branch-01 → treasury-01 :8080 through the hub: pass?",
+        "If not: what do the effective routes show?",
+        "Overlapping ranges: would peering accept them?",
+    ])
 else:
-    edge("q-bt", "vmb", "vmt", "spoke to spoke: ?", "#FFC04D", "exitX=1;exitY=0.5;entryX=0;entryY=0.5;", dashed=True, bg="#060D1F", arrows="endArrow=block;startArrow=none;")
-
-xml = ('<mxfile host="app.diagrams.net">\n  <diagram name="Lab 08 plan" id="lab08-plan">\n    <mxGraphModel dx="1420" dy="830" grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1420" pageHeight="860" background="#060D1F" math="0" shadow="0">\n      <root>\n        <mxCell id="0" />\n        <mxCell id="1" parent="0" />\n        '
-       + "\n        ".join(cells) + '\n      </root>\n    </mxGraphModel>\n  </diagram>\n</mxfile>\n')
-open(OUT, 'w', encoding='utf-8').write(xml)
-print("wrote", OUT)
+    a.results_panel([
+        ("Bastion SSH", "both spoke VMs reached", True),
+        ("Spoke to spoke", "exit 28: no route via the hub", False),
+        ("Effective routes", "no 10.82 entry, next hop None", True),
+        ("Direct peering", "exit 0", True),
+    ], "Validation · Dec 2026")
+a.line_key([("control", "peering")] + ([("flow", "to test")] if PLAN else [("deny", "no route"), ("ok", "fixed")]))
+a.save(sys.argv[1], "scripts/diagrams/lab08_drawio.py")
