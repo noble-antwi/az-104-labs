@@ -2,7 +2,7 @@
 
 > **Intent:** Raise metric and log alerts with action groups: how fast does an alert really fire, and what noise does it bring?
 
-> **Status:** in progress (20 Dec 2026). Groundwork deployed from Bicep; action group and metric alert built in the portal and tested (fire and resolve). Still to do: Log Analytics workspace and a log alert, the noise test, the Bicep rebuild, teardown.
+> **Status:** tested (20-21 Dec 2026). Groundwork deployed from Bicep; action group, metric alert, Log Analytics workspace, data collection rule and log alert built in the portal and tested; the monitoring rebuilt in Bicep and checked with what-if. Teardown pending.
 
 > **Method:** the website (VNet, NSG, two VMs, load balancer) is the finished lab 09, so it came from Bicep. The monitoring is the new part, so it is built by hand first.
 
@@ -23,12 +23,15 @@ balancer needed in lab 09.
 
 1. From the moment a web service stops, how long until the alert email arrives?
 2. When the service comes back, does the "resolved" email come faster, slower or the same?
-3. (Still to test) What does a log alert add, and what noise comes with a more sensitive rule?
+3. A log alert on the "Stopped lab-web" line in syslog: faster or slower than the metric alert?
+4. While lab-web stays down, does the log alert stay fired until the restart?
 
 ### Predictions (written before testing)
 
 1. About 1 minute, since the rule checks every minute.
 2. Slower than the fired email.
+3. (No prediction written.)
+4. It stays fired until lab-web is restarted.
 
 ## Key ideas, from zero
 
@@ -51,6 +54,21 @@ balancer needed in lab 09.
   status has a fixed meaning, 100 = healthy, so it gets a static line.
 - **Split by dimension** turns one rule into one series per value, here per
   backend VM, so the alert names the VM that failed.
+- **Getting logs out of a VM** takes three pieces: a **Log Analytics
+  workspace** (the store), a **data collection rule** (what to collect and
+  where to send it) and the **Azure Monitor Agent** (a VM extension that reads
+  the logs and ships them). The agent signs in with the VM's
+  **system-assigned managed identity**, its own account in Entra ID, so no key
+  sits on the VM. The AWS counterpart is an instance profile plus the
+  CloudWatch agent.
+- **Syslog facility and level:** every syslog line says who wrote it
+  (`daemon` = services) and how serious it is (`debug` up to `emerg`). The DCR
+  keeps a facility's lines at a chosen level *and above*. systemd's "Stopped"
+  line is `daemon` at `info`.
+- **A log alert** runs a KQL query on a schedule and fires when the result
+  crosses a line, here "more than 0 rows". **Stateful** (auto-resolve on) means
+  one alert per problem, resolved when the condition clears; **stateless**
+  raises a new alert on every run that matches.
 
 ## What gets built
 
@@ -62,6 +80,10 @@ balancer needed in lab 09.
 | `lb-web`, `pip-lb-web` | lab 09's load balancer, plus outbound rule `out-web` so the VMs can reach Azure Monitor | Bicep |
 | `ag-lab-oncall` | Global, display name `lab-oncall`, one email, common alert schema | Portal |
 | `alert-lb-probe-down` | Health Probe Status, Average, less than 100, split by Backend IP Address, every 1 min over 1 min, Sev 1, auto-resolve | Portal |
+| `law-lab-monitor` | Log Analytics, pay as you go, 30 days | Portal |
+| `dcr-lab-syslog` + Azure Monitor Agent | Linux syslog, `daemon` at Info and above, both VMs, to `law-lab-monitor` | Portal |
+| `alert-lab-web-stopped` | Query for systemd's "Stopped lab-web" line, more than 0 rows, split by Computer, every 1 min over 5 min, Sev 2, scope `rg-lab-monitor` | Portal |
+| All of the monitoring | Rebuilt as code: [`bicep/monitoring.bicep`](bicep/monitoring.bicep) | Bicep (what-if) |
 
 ## Build it
 
@@ -162,6 +184,83 @@ minutes and was set to **1 minute** (Figure 10.13).
 
 *Figure 10.14: Actions: `ag-lab-oncall`. Details: Sev 1, `alert-lb-probe-down`, auto-resolve on.*
 
+### 5. The log pipeline (portal)
+
+Search > Log Analytics workspaces > Create: `law-lab-monitor` in
+`rg-lab-monitor`, East US (Figure 10.23). It starts with only the built-in
+tables; a `Syslog` table appears when the first logs arrive.
+
+![law-lab-monitor overview](screenshots/10-21-workspace-overview.png)
+
+*Figure 10.23: The workspace, pay as you go.*
+
+Monitor > Data Collection Rules > Create: `dcr-lab-syslog`, Linux, with both
+VMs as resources (Figure 10.24). Adding a VM to a DCR also installs the Azure
+Monitor Agent on it. Data source: Linux Syslog, every facility set to None
+except `LOG_DAEMON` at `LOG_INFO` (Figure 10.25); destination:
+`law-lab-monitor` (Figure 10.26).
+
+![DCR resources: vm-web-01 and vm-web-02](screenshots/10-22-dcr-resources.png)
+
+*Figure 10.24: Both VMs added to the rule.*
+
+![Syslog facilities: only LOG_DAEMON at LOG_INFO](screenshots/10-23-dcr-syslog-facilities.png)
+
+*Figure 10.25: Only service messages (`daemon`), at Info and above.*
+
+![Destination law-lab-monitor](screenshots/10-24-dcr-destination.png)
+
+*Figure 10.26: The destination workspace.*
+
+The DCR was created at 02:48:38 UTC on 21 Dec and the first syslog row arrived
+at 02:49:26, about 50 seconds later. In the first 9 minutes about 620 rows came
+in, and few were the ones wanted (Figure 10.27): per VM, about 240 were the
+agent logging its own heartbeat (`MetricsExtension`) and about 200 were
+lab-web logging every health probe request (`python3`, one every 5 seconds).
+Only 38 per VM came from `systemd`. The query the alert will use found nothing
+yet (Figure 10.28), since lab-web had not stopped since the agent arrived.
+
+![Syslog rows by computer and program](screenshots/10-25-syslog-by-process.png)
+
+*Figure 10.27: `Syslog | summarize rows = count() by Computer, ProcessName`: most rows are monitoring traffic, not events.*
+
+![The Stopped lab-web query, no results yet](screenshots/10-26-stopped-query-empty.png)
+
+*Figure 10.28: The alert's query before any stop: no rows.*
+
+### 6. The log alert (portal)
+
+Monitor > Alerts > Create > Alert rule, signal **Custom log search**, query
+type **Aggregated logs** (Figure 10.29):
+
+```kql
+Syslog
+| where ProcessName == "systemd" and SyslogMessage has "Stopped lab-web"
+```
+
+Table rows, Count, granularity 5 minutes; split by `Computer` with all future
+values (there were no values yet, Figure 10.30); greater than 0, every 1 minute
+(Figure 10.31). Actions `ag-lab-oncall`; Sev 2, `alert-lab-web-stopped`;
+identity Default. The scope ended up as the resource group rather than the
+workspace. That still works: a **resource-context** query reads the logs about
+the resources in that group, and the syslog rows belong to the VMs.
+
+![Custom log search with the query](screenshots/10-27-log-alert-query.png)
+
+*Figure 10.29: The query, Aggregated logs.*
+
+![Split by Computer, include all future values](screenshots/10-28-log-alert-split.png)
+
+*Figure 10.30: Split by `Computer`; no values exist until the first match.*
+
+![Greater than 0, every 1 minute](screenshots/10-29-log-alert-logic.png)
+
+*Figure 10.31: More than 0 rows, checked every minute.*
+
+**Automatically resolve alerts** sits under Details > Advanced options, which
+stayed collapsed: the rule was created **stateless**. That turned into a test of
+its own.
+
 ## Test it
 
 ### Fire: stop the website on vm-web-01
@@ -231,6 +330,52 @@ chart shows vm-web-01 dropping to 0 and coming back (Figure 10.22).
 | Probe metric back | 70.83 in the 22:28 minute, 100 from 22:29 | |
 | Resolved email | 22:33:14 | **about 5 min 20 s** |
 
+### Stateless: one failure, four alerts
+
+lab-web stopped on vm-web-01 again (03:21:11 UTC, 21 Dec), with the log alert
+still stateless. The "Stopped" line reached the workspace at 03:22:56, 1 min 45
+s after it was written. The metric alert fired at 03:24:31 and the log alert at
+03:24:32, then again at 03:24:58, 03:26:23 and 03:26:53 (Figures 10.32 and
+10.33). The rule looks back 5 minutes and runs every minute, so the same single
+line was found on several runs, and a stateless rule raises a new alert each
+time. It never resolves them either: they had to be closed by hand.
+
+![Two Fired:Sev2 emails for the same stop](screenshots/10-30-stateless-duplicate-emails.png)
+
+*Figure 10.32: Duplicate Fired emails for one stop.*
+
+![Four alert-lab-web-stopped alerts and one probe alert](screenshots/10-31-stateless-four-alerts.png)
+
+*Figure 10.33: One failure: four log alerts (Sev 2) and one metric alert (Sev 1).*
+
+### Stateful: does it stay fired?
+
+Auto-resolve switched on (03:31 UTC), lab-web started (03:31:55), then stopped
+once more at 03:46:10 and **left down**. One log alert this time, fired at
+03:48:59; the metric alert at 03:49:30. The "Stopped" line is in the workspace
+(Figure 10.34).
+
+![The Stopped lab-web.service line in Syslog](screenshots/10-32-stopped-line-found.png)
+
+*Figure 10.34: systemd's line, `Stopped lab-web.service - Lab 10 web page.`, from vm-web-01.*
+
+At 04:01:56 the log alert **resolved, with lab-web still stopped** (Figure
+10.35). The probe chart shows `10.100.1.4` still at 0 (Figure 10.36), and the
+metric alert stayed fired.
+
+![Resolved:Sev2 email while the site was down](screenshots/10-33-log-alert-resolved-while-down.png)
+
+*Figure 10.35: The log alert's Resolved email, 04:01:56 UTC, sent during the outage.*
+
+![Probe chart with vm-web-01 still at 0](screenshots/10-34-probe-chart-still-down.png)
+
+*Figure 10.36: The same moment on the probe chart: vm-web-01 still down.*
+
+| Run (21 Dec, UTC) | Stop | Metric alert fired | Log alert fired | Log alert resolved |
+|---|---|---|---|---|
+| Stateless | 03:21:11 | 03:24:31 (3 min 20 s) | 03:24:32, then 3 more | never (closed by hand) |
+| Stateful, left down | 03:46:14 | 03:49:30 (3 min 16 s) | 03:48:59 (2 min 45 s) | **04:01:56, site still down** |
+
 ## What I found
 
 1. **Prediction 1 was half right.** The 1-minute check is part of the delay but
@@ -249,9 +394,65 @@ chart shows vm-web-01 dropping to 0 and coming back (Figure 10.22).
    minute the alert fired. The delay is all on the detection side.
 4. **A VM's status cannot see this failure.** It stayed Running throughout. Only
    a check against the service itself (the probe) noticed.
+5. **Metric or log, neither was reliably faster.** Across three runs both kinds
+   fired 2½ to 3½ minutes after the stop. The log alert carries its own delay,
+   about 1¾ minutes for the line to reach the workspace, but evaluates on a
+   1-minute cycle that can catch up.
+6. **Stateless log alerts multiply.** One stop gave four alerts and duplicate
+   emails, because a 5-minute window re-reads the same line on each 1-minute
+   run. None of them ever resolved: noise that needs a person to clean up.
+   Auto-resolve (stateful) cut it to one alert per problem.
+7. **Prediction 4 was wrong, and this is the main lesson.** The log alert
+   watched an **event**, a single "Stopped" line. Once that line aged out of the
+   5-minute window the query found nothing, and about 10 minutes later the alert
+   resolved while the site was still down. The metric alert watched a
+   **state** (is the probe answering now?) and stayed fired. An alert on an
+   event says something *happened*; it cannot say it is *still happening*. For
+   outages, alert on a state, or query for the *absence* of a healthy signal.
+8. **Collecting logs is mostly collecting noise.** "Service messages at Info"
+   sounds narrow, yet about 90% of the rows were monitoring traffic: the agent's
+   heartbeat and the health probe's own requests. The probe requests are noise
+   for this alert but exactly the healthy signal a state-based log query would
+   count.
 
-## Not covered yet
+## Rebuild it as code
 
-Log Analytics workspace, Azure Monitor Agent and a log alert; the noise test;
-the Bicep rebuild; cost and teardown. These sections are written as the lab
-continues.
+[`bicep/monitoring.bicep`](bicep/monitoring.bicep) describes all the monitoring
+built in the portal: the action group, both alert rules, the workspace, the
+DCR, the agent on each VM and the DCR links. It deploys into the existing group
+on top of the groundwork. The email address is a parameter, never stored in the
+file. Two things the portal did silently are explicit in code: the **agent
+extension** (the portal installs it when a VM joins a DCR) and the **DCR
+association** (the link that lets the agent send data).
+
+```powershell
+az deployment group what-if -g rg-lab-monitor -f monitoring.bicep -p alertEmail=<address>
+```
+
+What-if against the portal build: nothing to create and nothing to delete.
+Seven resources show **Modify**, and every difference is a name or a tag, not a
+setting:
+
+| Resource | Difference |
+|---|---|
+| Action group | receiver name `notify-noble_-EmailAction-` (portal) vs `notify-noble` |
+| DCR | portal's generated names `sysLogsDataSource--1469397783`, `la--718594179` vs `daemon-info`, `law` |
+| Metric alert | criterion name `Metric1` vs `probe-below-100`; fields the portal fills in itself |
+| Agent extensions | automatic upgrade set explicitly |
+| All monitoring resources | the lab tags, which the portal forms did not set |
+
+The DCR associations show **NoChange**.
+
+## Not covered
+
+- **A state-based log alert:** a query that lists each computer from
+  `Heartbeat` and counts lab-web's own request lines, alerting when a computer
+  has none. Planned for a later run of this lab.
+- Dynamic thresholds (they need about 3 days of history), alert processing rules
+  (suppressing alerts during maintenance), and SMS, webhook or Logic App
+  actions.
+
+## Cost and teardown
+
+Teardown pending: delete `rg-lab-monitor`, which removes the VMs, load
+balancer, workspace, DCR, alert rules and action group together.
