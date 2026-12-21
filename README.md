@@ -80,7 +80,7 @@ for; the list grows as labs are built and larger projects follow.
 8. [Hub-and-spoke with Bastion](08-hub-spoke-bastion/) · **done** (torn down)
 9. [Load balancer failover](09-load-balancer-failover/) · **done** (torn down)
 10. [Monitoring and alerting](10-monitoring-alerts/) · **done** (torn down)
-11. Backup and restore
+11. [Backup and restore](11-backup-restore/) · **done** (torn down; vault purges 4 Jan)
 12. Key Vault with managed identity
 13. VNet-to-VNet VPN
 14. App Service deployment slots
