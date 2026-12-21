@@ -79,7 +79,7 @@ for; the list grows as labs are built and larger projects follow.
 7. [Three-tier virtual network](07-three-tier-vnet/) · **done** (torn down)
 8. [Hub-and-spoke with Bastion](08-hub-spoke-bastion/) · **done** (torn down)
 9. [Load balancer failover](09-load-balancer-failover/) · **done** (torn down)
-10. Monitoring and alerting
+10. [Monitoring and alerting](10-monitoring-alerts/) · **done** (torn down)
 11. Backup and restore
 12. Key Vault with managed identity
 13. VNet-to-VNet VPN
