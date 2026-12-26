@@ -447,7 +447,9 @@ what-if, which is free.
    (Figure 11.33), then the public IP, VNet, NSG and staging account
    (Figure 11.34).
 3. The snapshot group: `az group delete -n rg-lab-backup-snaps1 --yes --no-wait`.
-   The first attempt failed on the restore point collection (finding 10).
+   The first attempt failed on the restore point collection (finding 10); a
+   second attempt that evening, about 4½ hours later, succeeded, and the
+   group is gone.
 4. The lab group: `az group delete -n rg-lab-backup --yes --no-wait`. It
    succeeded; the vault waits in soft delete and is purged on 4 Jan 2027.
 
